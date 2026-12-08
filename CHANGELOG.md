@@ -1,6 +1,47 @@
 # Changelog
 
 Todas as mudanças importantes da NeoCOBOL serão documentadas neste arquivo.
+
+## [0.6.1] - 2026-12-08
+
+Foco: avisos e vários erros de uma vez. Esta versão muda a saída de programas com erros ou avisos e **quebra compatibilidade com a 0.6.0**.
+
+### Alterado (quebra compatibilidade)
+
+- Quando o programa tem mais de um problema, todos são mostrados (até 20 na tela), em ordem de linha, e no fim aparece um resumo, por exemplo "3 erros e 1 aviso.". Com um problema só, o resumo não aparece.
+- Programas válidos agora podem mostrar avisos (NEO4xxx) na saída de erros, antes do resultado. Os avisos não mudam o código de saída, e a opção `--sem-avisos` os desliga.
+- Erros de léxico e de sintaxe: a leitura continua depois de um erro, e só o primeiro erro de cada linha é mostrado. Se houver erro léxico, os erros de sintaxe só aparecem depois que ele for corrigido.
+
+### Adicionado
+
+- Avisos: NEO4001 (variável declarada e não utilizada; atribuir um valor novo não conta como uso, e parâmetros não geram aviso), NEO4002 (código inalcançável: instruções depois de um `return`, ou de um `if/else` em que os dois lados retornam) e NEO4003 (valor devolvido e descartado: função com retorno chamada como instrução).
+- Vários erros de uma vez na análise semântica, no léxico e no parser. Uma declaração com erro continua registrando a variável, para não gerar erros em cascata. A leitura para depois de 100 erros ou no primeiro NEO1107.
+- Resumo da quantidade de erros e avisos.
+- Sugestões "você quis dizer" para variáveis, funções e palavras da linguagem escritas errado no começo de uma instrução. Valem trocas, faltas, sobras e letras invertidas, com até 1 diferença em nomes de até 4 letras e até 2 nos maiores. Maiúsculas não pesam.
+- `check --formato json` (ou `--formato=json`): mostra os diagnósticos em JSON, com arquivo, versão, código, severidade, título, mensagem, linha, coluna, coluna final (exclusiva), esperado, recebido, ajuda, sugestão e resumo. O JSON mostra todos os diagnósticos, sem o limite de 20. A opção só vale com `check`.
+- Opção `--sem-avisos`.
+- Códigos NEO4001, NEO4002 e NEO4003 em [ERROS.md](ERROS.md).
+
+### Melhorias
+
+- Quando há sugestão de palavra da linguagem, o indicador aponta para o nome escrito errado, e não para o token seguinte.
+
+### Testes
+
+- 98 testes unitários (eram 64), 24 testes do executável (eram 12) e o teste dos programas completos.
+- Pasta `testes/` com 19 programas `.neo` (eram 11), incluindo os de aviso, os de vários erros e os de erros de léxico e de sintaxe.
+
+### Interno
+
+- Novos módulos: `src/avisos.rs` (avisos) e `src/json.rs` (saída em JSON).
+- Zero avisos do compilador.
+
+### Limitações conhecidas
+
+- Um erro de execução ainda para o programa: só o primeiro é mostrado.
+- Os avisos só aparecem quando o programa não tem erros.
+- As demais limitações da 0.6.0 continuam, exceto as de avisos, vários erros, JSON e sugestões, que passaram a existir.
+
 ## [0.6.0] - 2026-10-17
 
 Foco: diagnósticos. Esta versão muda a saída do programa e os códigos de erro e **quebra compatibilidade com a 0.5.1.1**.
@@ -18,12 +59,12 @@ Foco: diagnósticos. Esta versão muda a saída do programa e os códigos de err
 - Comando `check`: `neocobol check programa.neo` verifica o programa sem executá-lo.
 - Opções `--detalhes`, `--versao` (`-v`) e `--ajuda` (`-h`). O `--detalhes` e o `check` podem vir em qualquer ordem.
 - Códigos de saída: 0 (sucesso), 1 (erro no programa) e 2 (opção inválida).
-- Novos códigos de erro: NEO1107 (aninhamento ou tamanho excessivo), NEO1108, NEO2108 e NEO3010 (falhas internas).
+- 31 códigos novos: NEO1003, NEO1004, NEO1101 a NEO1108, NEO2003 a NEO2006, NEO2101 a NEO2108 e NEO3002 a NEO3010.
 
 ### Melhorias
 
 - O erro agora guarda o início e o fim do trecho, e o indicador `^` cobre o trecho inteiro.
-- Em erros de operação, o indicador aponta para o operador (`+`, `/`, `and`...). Em declaração, atribuição e condição, aponta para o valor ou a condição. Em função ou variável duplicada, aponta para o nome. Erros no fim do arquivo aparecem na última linha.
+- Em erros de operação, o indicador aponta para o operador (`+`, `/`, `and`...). Em declaração e atribuição simples, aponta para o valor; em atribuição composta (`+=`, `-=`...), para o nome da variável; em condição, para a condição. Em função ou variável duplicada, aponta para o nome. Erros no fim do arquivo aparecem na última linha.
 - A mensagem de declaração duplicada informa a linha da primeira declaração.
 - O interpretador roda numa thread com pilha de 256 MB, para que recursão e programas profundos não estourem a pilha.
 - Entradas inválidas não causaram panic nos testes: eles cobrem milhares de entradas geradas (cada programa de exemplo cortado, com um caractere removido ou trocado, e sequências aleatórias de tokens).
@@ -44,7 +85,7 @@ Foco: diagnósticos. Esta versão muda a saída do programa e os códigos de err
 
 - Só o primeiro erro de cada programa é mostrado.
 - Ainda não há avisos (NEO4xxx), saída em JSON nem sugestões do tipo "você quis dizer".
-- As limitações da 0.5.1.1 continuam.
+- As limitações da 0.5.1.1 continuam, exceto a das linhas de diagnóstico, que agora só aparecem com `--detalhes`.
 
 
 ## [0.5.1.1] - 2026-10-11
@@ -69,7 +110,7 @@ Versão focada em correções, fora do plano original.
 
 ### Melhorias
 
-- - Erros dentro de `{}` agora informam a linha correta do arquivo (antes apontavam sempre para a linha 1). A coluna é aproximada quando o texto tem escapes, e erros léxicos dentro do `{}` apontam para o início do texto.).
+- Erros dentro de `{}` agora informam a linha correta do arquivo (antes apontavam sempre para a linha 1). A coluna é aproximada quando o texto tem escapes, e erros léxicos dentro do `{}` apontam para o início do texto.
 - Mensagem de variável não declarada reescrita, para ser clara tanto dentro de funções quanto no código principal.
 - A versão exibida pelo programa é 0.5.1.1.
 

@@ -2,7 +2,7 @@
 
 Uma linguagem de programação experimental, inspirada na clareza do COBOL e desenvolvida do zero em Rust.
 
-**Versão atual: 0.6.0.** Esta versão aprimora os diagnósticos e a interface de linha de comando. **Há mudanças incompatíveis com a 0.5.1.1**, especialmente no formato da saída e nos códigos de erro. Consulte o [CHANGELOG](CHANGELOG.md).
+**Versão atual: 0.6.1.** Esta versão mostra vários erros de uma vez e avisos, e **quebra compatibilidade** com a 0.6.0. Veja o [CHANGELOG](CHANGELOG.md).
 
 ## O que é
 
@@ -227,7 +227,7 @@ cargo build
 
 A suíte cobre análise léxica, sintaxe, tipos, escopos, funções, interpolação, diagnósticos, tratamento de entradas inválidas, limites de profundidade, interface de linha de comando e execução de exemplos.
 
-Na última execução local informada durante a preparação desta documentação, **77 testes passaram**: 63 unitários, 12 de CLI e 1 de exemplos. A quantidade pode mudar com novas alterações no repositório.
+Na última execução local informada durante a preparação desta documentação, **76 testes passaram**: 63 unitários, 12 de CLI e 1 de exemplos. A quantidade pode mudar com novas alterações no repositório.
 
 A pasta `testes/` contém programas `.neo` e arquivos de referência `.saida` e `.erro`. Os programas cujo nome começa com `erro_` devem encerrar com código de saída `1`.
 
