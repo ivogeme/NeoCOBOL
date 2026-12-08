@@ -81,6 +81,13 @@ pub enum NeoErro {
 }
 
 #[derive(Debug, Clone)]
+#[derive(Copy, PartialEq, Eq)]
+pub enum Severidade {
+    Erro,
+    Aviso,
+}
+
+#[derive(Debug, Clone)]
 pub struct Diagnostico {
     pub codigo: &'static str,
     pub titulo: &'static str,
@@ -89,9 +96,26 @@ pub struct Diagnostico {
     pub esperado: Option<String>,
     pub recebido: Option<String>,
     pub ajuda: Option<&'static str>,
+    pub severidade: Severidade,
+    pub sugestao: Option<String>,
 }
 
 impl Diagnostico {
+    pub fn aviso(codigo: &'static str, pos: Posicao, mensagem: String) -> Diagnostico {
+        let (titulo, ajuda) = info(codigo);
+        Diagnostico {
+            codigo,
+            titulo,
+            pos,
+            mensagem,
+            esperado: None,
+            recebido: None,
+            ajuda,
+            severidade: Severidade::Aviso,
+            sugestao: None,
+        }
+    }
+
     fn detalhe(&self) -> String {
         match (&self.esperado, &self.recebido) {
             (Some(e), Some(r)) => format!("esperado {}, recebido {}. {}", e, r, self.mensagem),
@@ -170,7 +194,17 @@ impl NeoErro {
             esperado,
             recebido,
             ajuda,
+            severidade: Severidade::Erro,
+            sugestao: None,
         }
+    }
+}
+
+impl NeoErro {
+    pub fn com_sugestao(&self, sugestao: Option<String>) -> Diagnostico {
+        let mut d = self.para_diagnostico();
+        d.sugestao = sugestao;
+        d
     }
 }
 
@@ -385,6 +419,21 @@ pub const TABELA: &[Entrada] = &[
         titulo: "Falha interna de execução",
         ajuda: None,
     },
+    Entrada {
+        codigo: "NEO4001",
+        titulo: "Variável não utilizada",
+        ajuda: Some("Remova a variável ou use o valor dela. Atribuir um valor novo não conta como uso."),
+    },
+    Entrada {
+        codigo: "NEO4002",
+        titulo: "Código inalcançável",
+        ajuda: Some("Remova as instruções depois do return ou mova o return para o fim."),
+    },
+    Entrada {
+        codigo: "NEO4003",
+        titulo: "Valor devolvido e descartado",
+        ajuda: Some("Se a função só executa uma ação, declare-a com '-> vazio'. Se o valor importa, guarde-o numa variável."),
+    },
 ];
 
 fn info(codigo: &str) -> (&'static str, Option<&'static str>) {
@@ -401,12 +450,19 @@ fn info(codigo: &str) -> (&'static str, Option<&'static str>) {
 // ================================================================
 
 pub fn formatar(erro: &NeoErro, arquivo: &str, fonte: &str) -> String {
-    let d = erro.para_diagnostico();
+    formatar_diagnostico(&erro.para_diagnostico(), arquivo, fonte)
+}
+
+pub fn formatar_diagnostico(d: &Diagnostico, arquivo: &str, fonte: &str) -> String {
     let numero = d.pos.linha.to_string();
     let margem = " ".repeat(numero.len());
     let mut saida = String::new();
 
-    saida.push_str(&format!("erro[{}]: {}\n", d.codigo, d.titulo));
+    let rotulo = match d.severidade {
+        Severidade::Erro => "erro",
+        Severidade::Aviso => "aviso",
+    };
+    saida.push_str(&format!("{}[{}]: {}\n", rotulo, d.codigo, d.titulo));
     saida.push_str(&format!(
         "{}--> {}:{}:{}\n",
         margem, arquivo, d.pos.linha, d.pos.coluna
@@ -443,6 +499,9 @@ pub fn formatar(erro: &NeoErro, arquivo: &str, fonte: &str) -> String {
     saida.push_str(&format!("{} = {}\n", margem, d.mensagem));
     if let Some(ajuda) = d.ajuda {
         saida.push_str(&format!("{} = ajuda: {}\n", margem, ajuda));
+    }
+    if let Some(sugestao) = &d.sugestao {
+        saida.push_str(&format!("{} = você quis dizer: {}\n", margem, sugestao));
     }
     saida
 }

@@ -3,14 +3,16 @@ use std::collections::HashMap;
 use std::env;
 use std::str::FromStr;
 
+mod avisos;
 mod cli;
 mod diagnostico;
+mod json;
 use diagnostico::{NeoErro, Posicao};
 
 // ================================================================
-// NeoCOBOL 0.6.0
+// NeoCOBOL 0.6.1
 //
-// Foco desta versão: diagnósticos.
+// Foco desta versão: avisos e vários erros de uma vez (0.6.0: diagnósticos).
 // - código de erro por tipo de erro (NEO1xxx a NEO3xxx)
 // - trecho do código com indicador da posição e dica de correção
 // - comando check e saída limpa por padrão (--detalhes mostra as etapas)
@@ -37,6 +39,7 @@ use diagnostico::{NeoErro, Posicao};
 const MAX_PROFUNDIDADE_FUNCAO: usize = 256;
 const MAX_PROFUNDIDADE_PARSER: usize = 150;
 const MAX_OPERADORES_POR_INSTRUCAO: usize = 1000;
+const MAX_ERROS_DO_PARSER: usize = 100;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Tipo {
@@ -151,15 +154,30 @@ struct Token {
     pos: Posicao,
 }
 
-fn lex(codigo: &str) -> Result<Vec<Token>, NeoErro> {
-    let mut tokens = Vec::new();
+const MAX_ERROS_LEXICOS: usize = 100;
 
-    for (indice_linha, linha) in codigo.lines().enumerate() {
+fn lex(codigo: &str) -> Result<Vec<Token>, NeoErro> {
+    let (tokens, erros) = lex_tudo(codigo);
+    match erros.into_iter().next() {
+        Some(erro) => Err(erro),
+        None => Ok(tokens),
+    }
+}
+
+// Lê o código inteiro: um caractere inválido vira um erro e a leitura continua.
+fn lex_tudo(codigo: &str) -> (Vec<Token>, Vec<NeoErro>) {
+    let mut tokens = Vec::new();
+    let mut erros: Vec<NeoErro> = Vec::new();
+
+    'linhas: for (indice_linha, linha) in codigo.lines().enumerate() {
         let linha_numero = indice_linha + 1;
         let chars: Vec<char> = linha.chars().collect();
         let mut i = 0usize;
 
         while i < chars.len() {
+            if erros.len() >= MAX_ERROS_LEXICOS {
+                break 'linhas;
+            }
             let c = chars[i];
             let coluna = i + 1;
             let pos = Posicao::nova(linha_numero, coluna);
@@ -175,7 +193,6 @@ fn lex(codigo: &str) -> Result<Vec<Token>, NeoErro> {
 
             if c == '"' {
                 i += 1;
-                let inicio = i;
                 let mut texto = String::new();
                 let mut fechou = false;
 
@@ -205,7 +222,7 @@ fn lex(codigo: &str) -> Result<Vec<Token>, NeoErro> {
                 }
 
                 if !fechou {
-                    return Err(NeoErro::Lexico {
+                    erros.push(NeoErro::Lexico {
                         pos: pos.ate(chars.len() + 1),
                         codigo: "NEO1002",
                         mensagem: format!(
@@ -213,11 +230,7 @@ fn lex(codigo: &str) -> Result<Vec<Token>, NeoErro> {
                             coluna
                         ),
                     });
-                }
-
-                if i == inicio {
-                    // String vazia é válida. Mantido explicitamente para deixar
-                    // a intenção clara e evitar qualquer caminho implícito.
+                    continue;
                 }
 
                 tokens.push(Token {
@@ -231,6 +244,7 @@ fn lex(codigo: &str) -> Result<Vec<Token>, NeoErro> {
             if c.is_ascii_digit() {
                 let inicio = i;
                 let mut pontos = 0usize;
+                let mut ponto_repetido = false;
 
                 while i < chars.len() {
                     let ch = chars[i];
@@ -238,8 +252,9 @@ fn lex(codigo: &str) -> Result<Vec<Token>, NeoErro> {
                         i += 1;
                     } else if ch == '.' {
                         pontos += 1;
-                        if pontos > 1 {
-                            return Err(NeoErro::Lexico {
+                        if pontos == 2 {
+                            ponto_repetido = true;
+                            erros.push(NeoErro::Lexico {
                                 pos: Posicao::nova(linha_numero, i + 1).ate(i + 2),
                                 codigo: "NEO1003",
                                 mensagem:
@@ -252,22 +267,18 @@ fn lex(codigo: &str) -> Result<Vec<Token>, NeoErro> {
                         break;
                     }
                 }
-
-                let texto: String = chars[inicio..i].iter().collect();
-                if texto == "." {
-                    return Err(NeoErro::Lexico {
-                        pos: pos.ate(i + 1),
-                        codigo: "NEO1003",
-                        mensagem: "Número decimal inválido.".into(),
-                    });
+                if ponto_repetido {
+                    continue;
                 }
 
+                let texto: String = chars[inicio..i].iter().collect();
                 if Decimal::from_str(&texto).is_err() {
-                    return Err(NeoErro::Lexico {
+                    erros.push(NeoErro::Lexico {
                         pos: pos.ate(i + 1),
                         codigo: "NEO1003",
                         mensagem: format!("Número decimal inválido: '{}'.", texto),
                     });
+                    continue;
                 }
 
                 tokens.push(Token {
@@ -379,11 +390,13 @@ fn lex(codigo: &str) -> Result<Vec<Token>, NeoErro> {
                         token = Some((TokenKind::Diferente, "!="));
                         consumo = 2;
                     } else {
-                        return Err(NeoErro::Lexico {
+                        erros.push(NeoErro::Lexico {
                             pos: pos.ate(coluna + 1),
                             codigo: "NEO1004",
                             mensagem: "Caractere '!' isolado. Use '!=' para diferença.".into(),
                         });
+                        i += 1;
+                        continue;
                     }
                 }
                 '>' => {
@@ -417,11 +430,12 @@ fn lex(codigo: &str) -> Result<Vec<Token>, NeoErro> {
                 });
                 i += consumo;
             } else {
-                return Err(NeoErro::Lexico {
+                erros.push(NeoErro::Lexico {
                     pos: pos.ate(coluna + 1),
                     codigo: "NEO1001",
                     mensagem: format!("Caractere desconhecido '{}'.", c),
                 });
+                i += 1;
             }
         }
     }
@@ -439,7 +453,7 @@ fn lex(codigo: &str) -> Result<Vec<Token>, NeoErro> {
         pos: Posicao::nova(ultima_linha, ultima_coluna),
     });
 
-    Ok(tokens)
+    (tokens, erros)
 }
 
 // ================================================================
@@ -570,6 +584,9 @@ struct Parser {
     atual: usize,
     profundidade: usize,
     operadores: usize,
+    sugestao: Option<String>,
+    erros: Vec<Achado>,
+    parado: bool,
 }
 
 impl Parser {
@@ -579,6 +596,9 @@ impl Parser {
             atual: 0,
             profundidade: 0,
             operadores: 0,
+            sugestao: None,
+            erros: Vec::new(),
+            parado: false,
         }
     }
 
@@ -620,6 +640,76 @@ impl Parser {
         }
     }
 
+    // Guarda o erro e, se ele for fatal (aninhamento excessivo) ou se o limite
+    // de erros foi atingido, para a leitura.
+    fn registrar_erro(&mut self, erro: NeoErro) {
+        if self.parado {
+            return;
+        }
+        let sugestao = self.sugestao.take();
+        let fatal = matches!(&erro, NeoErro::Sintaxe { codigo, .. } if *codigo == "NEO1107");
+        self.erros.push((erro, sugestao));
+        if fatal || self.erros.len() >= MAX_ERROS_DO_PARSER {
+            self.parado = true;
+            self.atual = self.tokens.len().saturating_sub(1);
+        }
+    }
+
+    // Depois de um erro: garante que a leitura avança e pula o resto da linha.
+    fn recuperar(&mut self, inicio: usize, linha_do_erro: usize) {
+        if self.atual <= inicio && self.token_atual_seguro().kind != TokenKind::Fim {
+            self.avancar();
+        }
+        loop {
+            let token = self.token_atual_seguro();
+            if token.kind == TokenKind::Fim || token.pos.linha > linha_do_erro {
+                break;
+            }
+            let antes = self.atual;
+            self.avancar();
+            if self.atual == antes {
+                break;
+            }
+        }
+    }
+
+    fn analisar_tudo(&mut self) -> Vec<Instrucao> {
+        let mut resultado = Vec::new();
+        loop {
+            let token = self.token_atual_seguro();
+            if token.kind == TokenKind::Fim {
+                break;
+            }
+            // Um 'end' ou 'else' solto depois de um erro costuma ser consequência dele.
+            if !self.erros.is_empty() && matches!(token.kind, TokenKind::End | TokenKind::Else) {
+                let antes = self.atual;
+                self.avancar();
+                if self.atual == antes {
+                    break;
+                }
+                continue;
+            }
+            let inicio = self.atual;
+            match self.instrucao() {
+                Ok(instrucao) => resultado.push(instrucao),
+                Err(erro) => {
+                    let linha = erro.para_diagnostico().pos.linha;
+                    self.registrar_erro(erro);
+                    self.recuperar(inicio, linha);
+                }
+            }
+            if self.atual <= inicio {
+                if self.token_atual_seguro().kind == TokenKind::Fim {
+                    break;
+                }
+                self.avancar();
+            }
+        }
+        resultado
+    }
+
+    // Usado só pelos testes: devolve o primeiro erro, se houver.
+    #[cfg(test)]
     fn analisar(&mut self) -> Result<Vec<Instrucao>, NeoErro> {
         if self.tokens.is_empty() {
             return Err(NeoErro::Sintaxe {
@@ -629,16 +719,11 @@ impl Parser {
                     .into(),
             });
         }
-
-        let mut resultado = Vec::new();
-        loop {
-            let token = self.token_atual_seguro();
-            if token.kind == TokenKind::Fim {
-                break;
-            }
-            resultado.push(self.instrucao()?);
+        let programa = self.analisar_tudo();
+        match self.erros.first() {
+            Some((erro, _)) => Err(erro.clone()),
+            None => Ok(programa),
         }
-        Ok(resultado)
     }
 
     fn instrucao(&mut self) -> Result<Instrucao, NeoErro> {
@@ -722,9 +807,11 @@ impl Parser {
             TokenKind::DivideIgual => OperadorAtribuicao::Divide,
             TokenKind::ModuloIgual => OperadorAtribuicao::Modulo,
             _ => {
+                self.sugestao = sugerir_palavra(&nome.texto);
                 let t = self.token_atual_seguro();
+                let pos_do_erro = if self.sugestao.is_some() { nome.pos } else { t.pos };
                 return Err(NeoErro::Sintaxe {
-                    pos: t.pos,
+                    pos: pos_do_erro,
                     codigo: "NEO1105",
                     mensagem: "Esperado '=', '+=', '-=', '*=', '/=' ou '%=' após o identificador."
                         .into(),
@@ -785,10 +872,24 @@ impl Parser {
         let mut bloco = Vec::new();
         loop {
             let token = self.token_atual_seguro();
-            if finais.iter().any(|k| *k == token.kind) {
+            if token.kind == TokenKind::Fim || finais.iter().any(|k| *k == token.kind) {
                 break;
             }
-            bloco.push(self.instrucao()?);
+            let inicio = self.atual;
+            match self.instrucao() {
+                Ok(instrucao) => bloco.push(instrucao),
+                Err(erro) => {
+                    let linha = erro.para_diagnostico().pos.linha;
+                    self.registrar_erro(erro);
+                    self.recuperar(inicio, linha);
+                }
+            }
+            if self.atual <= inicio {
+                if self.token_atual_seguro().kind == TokenKind::Fim {
+                    break;
+                }
+                self.avancar();
+            }
         }
         Ok(bloco)
     }
@@ -1310,6 +1411,82 @@ struct AssinaturaFuncao {
 // ANALISADOR SEMÂNTICO
 // ================================================================
 
+type Achado = (NeoErro, Option<String>);
+
+const PALAVRAS_DA_LINGUAGEM: &[&str] = &[
+    "decimal", "string", "boolean", "vazio", "true", "false", "display", "if", "else", "end",
+    "while", "func", "return", "and", "or", "not",
+];
+
+// Primeiro trecho entre aspas simples de uma mensagem de erro (o nome citado).
+fn nome_entre_aspas(mensagem: &str) -> Option<String> {
+    let inicio = mensagem.find("'")? + 1;
+    let resto = &mensagem[inicio..];
+    let fim = resto.find("'")?;
+    Some(resto[..fim].to_string())
+}
+
+// Distância de edição: inserir, apagar, trocar uma letra ou inverter duas
+// letras vizinhas conta como um passo.
+fn distancia(a: &str, b: &str) -> usize {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+    for i in 0..=a.len() {
+        d[i][0] = i;
+    }
+    for j in 0..=b.len() {
+        d[0][j] = j;
+    }
+    for i in 1..=a.len() {
+        for j in 1..=b.len() {
+            let custo = if a[i - 1] == b[j - 1] { 0 } else { 1 };
+            let mut v = (d[i - 1][j] + 1)
+                .min(d[i][j - 1] + 1)
+                .min(d[i - 1][j - 1] + custo);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                v = v.min(d[i - 2][j - 2] + 1);
+            }
+            d[i][j] = v;
+        }
+    }
+    d[a.len()][b.len()]
+}
+
+// Escolhe o nome mais parecido com o que foi escrito (até 1 passo de diferença
+// em nomes curtos e até 2 nos maiores). Maiúsculas e minúsculas não pesam.
+fn mais_parecido(nome: &str, candidatos: &[String]) -> Option<String> {
+    let minusculo = nome.to_lowercase();
+    let tamanho = nome.chars().count();
+    let limite = if tamanho <= 4 { 1 } else { 2 };
+    let mut melhor: Option<(usize, &String)> = None;
+    for candidato in candidatos {
+        if candidato == nome {
+            continue;
+        }
+        let d = distancia(&minusculo, &candidato.to_lowercase());
+        if d > limite || d >= tamanho {
+            continue;
+        }
+        let melhor_que_o_atual = match melhor {
+            None => true,
+            Some((dm, cm)) => d < dm || (d == dm && candidato < cm),
+        };
+        if melhor_que_o_atual {
+            melhor = Some((d, candidato));
+        }
+    }
+    melhor.map(|(_, c)| c.clone())
+}
+
+fn sugerir_palavra(nome: &str) -> Option<String> {
+    if PALAVRAS_DA_LINGUAGEM.contains(&nome) {
+        return None;
+    }
+    let candidatos: Vec<String> = PALAVRAS_DA_LINGUAGEM.iter().map(|p| p.to_string()).collect();
+    mais_parecido(nome, &candidatos)
+}
+
 struct AnalisadorSemantico {
     globais: HashMap<String, Simbolo>,
     escopos_locais: Vec<HashMap<String, Simbolo>>,
@@ -1317,6 +1494,7 @@ struct AnalisadorSemantico {
     funcao_atual: Option<String>,
     retorno_atual: Option<Tipo>,
     globais_declaradas: std::collections::HashSet<String>,
+    erros: Vec<Achado>,
 }
 
 impl AnalisadorSemantico {
@@ -1328,9 +1506,46 @@ impl AnalisadorSemantico {
             funcao_atual: None,
             retorno_atual: None,
             globais_declaradas: std::collections::HashSet::new(),
+            erros: Vec::new(),
         }
     }
 
+    // Guarda o erro (com uma sugestão, quando houver) e deixa a análise seguir.
+    fn registrar(&mut self, resultado: Result<(), NeoErro>) {
+        if let Err(erro) = resultado {
+            let sugestao = self.sugestao_para(&erro);
+            self.erros.push((erro, sugestao));
+        }
+    }
+
+    fn sugestao_para(&self, erro: &NeoErro) -> Option<String> {
+        let (codigo, mensagem) = match erro {
+            NeoErro::Semantico {
+                codigo, mensagem, ..
+            } => (*codigo, mensagem.as_str()),
+            _ => return None,
+        };
+        let nome = nome_entre_aspas(mensagem)?;
+        let mut candidatos: Vec<String> = Vec::new();
+        if codigo == "NEO2101" {
+            for escopo in &self.escopos_locais {
+                candidatos.extend(escopo.keys().cloned());
+            }
+            let todas_as_globais = self.funcao_atual.is_some();
+            for global in self.globais.keys() {
+                if todas_as_globais || self.globais_declaradas.contains(global) {
+                    candidatos.push(global.clone());
+                }
+            }
+        } else if codigo == "NEO2102" {
+            candidatos.extend(self.funcoes.keys().cloned());
+        } else {
+            return None;
+        }
+        mais_parecido(&nome, &candidatos)
+    }
+
+    // Os erros ficam em `self.erros`. O resultado devolve o primeiro deles.
     fn analisar(&mut self, programa: &[Instrucao]) -> Result<(), NeoErro> {
         // Passo 1: registra assinaturas de todas as funções.
         for instrucao in programa {
@@ -1343,14 +1558,18 @@ impl AnalisadorSemantico {
             } = instrucao
             {
                 if let Some(anterior) = self.funcoes.get(nome) {
-                    return Err(NeoErro::Semantico {
-                        pos: *pos,
-                        codigo: "NEO2104",
-                        mensagem: format!(
-                            "A função '{}' já foi declarada na linha {}. Cada função precisa ter um nome único.",
-                            nome, anterior.pos.linha
-                        ),
-                    });
+                    self.erros.push((
+                        NeoErro::Semantico {
+                            pos: *pos,
+                            codigo: "NEO2104",
+                            mensagem: format!(
+                                "A função '{}' já foi declarada na linha {}. Cada função precisa ter um nome único.",
+                                nome, anterior.pos.linha
+                            ),
+                        },
+                        None,
+                    ));
+                    continue;
                 }
                 self.funcoes.insert(
                     nome.clone(),
@@ -1372,14 +1591,18 @@ impl AnalisadorSemantico {
             } = instrucao
             {
                 if let Some(anterior) = self.globais.get(nome) {
-                    return Err(NeoErro::Semantico {
-                        pos: *pos,
-                        codigo: "NEO2104",
-                        mensagem: format!(
-                            "A variável global '{}' já foi declarada na linha {}.",
-                            nome, anterior.pos.linha
-                        ),
-                    });
+                    self.erros.push((
+                        NeoErro::Semantico {
+                            pos: *pos,
+                            codigo: "NEO2104",
+                            mensagem: format!(
+                                "A variável global '{}' já foi declarada na linha {}.",
+                                nome, anterior.pos.linha
+                            ),
+                        },
+                        None,
+                    ));
+                    continue;
                 }
                 self.globais.insert(
                     nome.clone(),
@@ -1401,18 +1624,26 @@ impl AnalisadorSemantico {
                 pos,
             } = instrucao
             {
-                self.analisar_funcao(nome, parametros, retorno, bloco, *pos)?;
+                let resultado = self.analisar_funcao(nome, parametros, retorno, bloco, *pos);
+                self.registrar(resultado);
             }
         }
+        self.escopos_locais.clear();
+        self.funcao_atual = None;
+        self.retorno_atual = None;
 
         // Passo 4: analisa o código global. Funções são declarações, não execução.
         for instrucao in programa {
             if !matches!(instrucao, Instrucao::Funcao { .. }) {
-                self.instrucao(instrucao)?;
+                let resultado = self.instrucao(instrucao);
+                self.registrar(resultado);
             }
         }
 
-        Ok(())
+        match self.erros.first() {
+            Some((erro, _)) => Err(erro.clone()),
+            None => Ok(()),
+        }
     }
 
     fn analisar_funcao(
@@ -1440,14 +1671,18 @@ impl AnalisadorSemantico {
                 }
             };
             if escopo.contains_key(&parametro.nome) {
-                return Err(NeoErro::Semantico {
-                    pos: parametro.pos,
-                    codigo: "NEO2104",
-                    mensagem: format!(
-                        "O parâmetro '{}' foi declarado mais de uma vez na função '{}'.",
-                        parametro.nome, nome
-                    ),
-                });
+                self.erros.push((
+                    NeoErro::Semantico {
+                        pos: parametro.pos,
+                        codigo: "NEO2104",
+                        mensagem: format!(
+                            "O parâmetro '{}' foi declarado mais de uma vez na função '{}'.",
+                            parametro.nome, nome
+                        ),
+                    },
+                    None,
+                ));
+                continue;
             }
             escopo.insert(
                 parametro.nome.clone(),
@@ -1458,20 +1693,24 @@ impl AnalisadorSemantico {
             );
         }
 
-        let resultado = self.analisar_bloco_funcao(bloco);
-        if resultado.is_ok() && *retorno != Tipo::Vazio && !bloco_garante_retorno(bloco) {
-            resultado.map(|_| ())?;
-            return Err(NeoErro::Semantico {
-                pos,
-                codigo: "NEO2106",
-                mensagem: format!(
-                    "A função '{}' declara retorno '{}' mas existe um caminho que pode terminar sem 'return'.",
-                    nome,
-                    retorno.nome()
-                ),
-            });
+        let antes = self.erros.len();
+        self.analisar_bloco(bloco);
+        let sem_novos_erros = self.erros.len() == antes;
+
+        if sem_novos_erros && *retorno != Tipo::Vazio && !bloco_garante_retorno(bloco) {
+            self.erros.push((
+                NeoErro::Semantico {
+                    pos,
+                    codigo: "NEO2106",
+                    mensagem: format!(
+                        "A função '{}' declara retorno '{}' mas existe um caminho que pode terminar sem 'return'.",
+                        nome,
+                        retorno.nome()
+                    ),
+                },
+                None,
+            ));
         }
-        resultado?;
 
         self.escopos_locais.clear();
         self.funcao_atual = None;
@@ -1479,11 +1718,11 @@ impl AnalisadorSemantico {
         Ok(())
     }
 
-    fn analisar_bloco_funcao(&mut self, bloco: &[Instrucao]) -> Result<(), NeoErro> {
-        for instrucao in bloco {
-            self.instrucao(instrucao)?;
+    fn analisar_bloco(&mut self, instrucoes: &[Instrucao]) {
+        for instrucao in instrucoes {
+            let resultado = self.instrucao(instrucao);
+            self.registrar(resultado);
         }
-        Ok(())
     }
 
     fn instrucao(&mut self, instrucao: &Instrucao) -> Result<(), NeoErro> {
@@ -1507,9 +1746,8 @@ impl AnalisadorSemantico {
                     });
                 }
 
-                let tipo_valor = self.expressao(valor)?;
-                if tipo_valor != *tipo {
-                    return Err(NeoErro::Tipo {
+                let resultado_valor = match self.expressao(valor) {
+                    Ok(tipo_valor) if tipo_valor != *tipo => Err(NeoErro::Tipo {
                         pos: valor.pos,
                         esperado: tipo.nome().into(),
                         recebido: tipo_valor.nome().into(),
@@ -1519,8 +1757,10 @@ impl AnalisadorSemantico {
                             nome,
                             tipo.nome()
                         ),
-                    });
-                }
+                    }),
+                    Ok(_) => Ok(()),
+                    Err(erro) => Err(erro),
+                };
 
                 if let Some(escopo) = self.escopos_locais.last_mut() {
                     escopo.insert(
@@ -1535,6 +1775,7 @@ impl AnalisadorSemantico {
                 if self.funcao_atual.is_none() && self.escopos_locais.is_empty() {
                     self.globais_declaradas.insert(nome.clone());
                 }
+                resultado_valor?;
             }
             Instrucao::Atribuir {
                 nome,
@@ -1625,42 +1866,43 @@ impl AnalisadorSemantico {
                 falso,
                 ..
             } => {
-                let tipo = self.expressao(condicao)?;
-                if tipo != Tipo::Boolean {
-                    return Err(NeoErro::Tipo {
+                let resultado = match self.expressao(condicao) {
+                    Ok(tipo) if tipo != Tipo::Boolean => Err(NeoErro::Tipo {
                         pos: condicao.pos,
                         esperado: "boolean".into(),
                         recebido: tipo.nome().into(),
                         codigo: "NEO2003",
                         contexto: "A condição de 'if' precisa produzir true ou false.".into(),
-                    });
-                }
+                    }),
+                    Ok(_) => Ok(()),
+                    Err(erro) => Err(erro),
+                };
+                self.registrar(resultado);
                 self.entrar_escopo();
-                let r1 = verdadeiro.iter().try_for_each(|i| self.instrucao(i));
+                self.analisar_bloco(verdadeiro);
                 self.sair_escopo();
-                r1?;
                 self.entrar_escopo();
-                let r2 = falso.iter().try_for_each(|i| self.instrucao(i));
+                self.analisar_bloco(falso);
                 self.sair_escopo();
-                r2?;
             }
             Instrucao::While {
                 condicao, bloco, ..
             } => {
-                let tipo = self.expressao(condicao)?;
-                if tipo != Tipo::Boolean {
-                    return Err(NeoErro::Tipo {
+                let resultado = match self.expressao(condicao) {
+                    Ok(tipo) if tipo != Tipo::Boolean => Err(NeoErro::Tipo {
                         pos: condicao.pos,
                         esperado: "boolean".into(),
                         recebido: tipo.nome().into(),
                         codigo: "NEO2003",
                         contexto: "A condição de 'while' precisa produzir true ou false.".into(),
-                    });
-                }
+                    }),
+                    Ok(_) => Ok(()),
+                    Err(erro) => Err(erro),
+                };
+                self.registrar(resultado);
                 self.entrar_escopo();
-                let r = bloco.iter().try_for_each(|i| self.instrucao(i));
+                self.analisar_bloco(bloco);
                 self.sair_escopo();
-                r?;
             }
             Instrucao::Funcao { .. } => {
                 return Err(NeoErro::Semantico {
@@ -2654,6 +2896,58 @@ impl Runtime {
 // ================================================================
 // PIPELINE / MAIN
 // ================================================================
+
+struct Leitura {
+    tokens: usize,
+    lexico_ok: bool,
+    programa: Vec<Instrucao>,
+    erros: Vec<Achado>,
+}
+
+// Mantém só o primeiro erro de cada linha: os seguintes costumam ser consequência dele.
+fn um_por_linha(achados: Vec<Achado>) -> Vec<Achado> {
+    let mut vistas: Vec<usize> = Vec::new();
+    let mut resultado = Vec::new();
+    for (erro, sugestao) in achados {
+        let linha = erro.para_diagnostico().pos.linha;
+        if vistas.contains(&linha) {
+            continue;
+        }
+        vistas.push(linha);
+        resultado.push((erro, sugestao));
+    }
+    resultado
+}
+
+fn ler_programa(codigo: &str) -> Leitura {
+    let (tokens, erros_lexicos) = lex_tudo(codigo);
+    if !erros_lexicos.is_empty() {
+        // Com erro léxico o parser leria código incompleto e inventaria erros.
+        let achados: Vec<Achado> = erros_lexicos.into_iter().map(|e| (e, None)).collect();
+        return Leitura {
+            tokens: 0,
+            lexico_ok: false,
+            programa: Vec::new(),
+            erros: um_por_linha(achados),
+        };
+    }
+    let total = tokens.len();
+    let mut parser = Parser::novo(tokens);
+    let programa = parser.analisar_tudo();
+    let erros = um_por_linha(std::mem::take(&mut parser.erros));
+    Leitura {
+        tokens: total,
+        lexico_ok: true,
+        programa: if erros.is_empty() { programa } else { Vec::new() },
+        erros,
+    }
+}
+
+fn verificar_programa(programa: &[Instrucao]) -> Vec<Achado> {
+    let mut semantico = AnalisadorSemantico::novo();
+    let _ = semantico.analisar(programa);
+    semantico.erros
+}
 
 fn main() {
     let codigo = cli::principal(env::args().collect());
@@ -3682,7 +3976,8 @@ string s = "x {a +}"
         testados.push("NEO1108");
 
         // NEO3009 é testado em tests/cli.rs. NEO2108 e NEO3010 são defesas internas.
-        let internos = ["NEO2108", "NEO3009", "NEO3010"];
+        // Os avisos NEO4xxx têm testes próprios (avisos e JSON).
+        let internos = ["NEO2108", "NEO3009", "NEO3010", "NEO4001", "NEO4002", "NEO4003"];
         for entrada in crate::diagnostico::TABELA.iter() {
             if internos.contains(&entrada.codigo) {
                 continue;
@@ -3693,6 +3988,399 @@ string s = "x {a +}"
                 entrada.codigo
             );
         }
+    }
+
+    #[test]
+    fn variavel_nao_usada_gera_aviso() {
+        assert_eq!(avisos_codigos("decimal x = 1"), vec!["NEO4001"]);
+    }
+
+    #[test]
+    fn atribuir_nao_conta_como_uso() {
+        assert_eq!(
+            avisos_codigos("decimal x = 1\nx = 2\nx += 3"),
+            vec!["NEO4001"]
+        );
+    }
+
+    #[test]
+    fn leitura_conta_como_uso() {
+        assert!(avisos_codigos("decimal x = 1\ndisplay x").is_empty());
+        assert!(avisos_codigos("decimal x = 1\ndisplay \"{x}\"").is_empty());
+        assert!(
+            avisos_codigos("decimal x = 1\nfunc f() -> decimal\nreturn x\nend\ndisplay f()")
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn parametros_nao_geram_aviso_mas_locais_sim() {
+        assert!(
+            avisos_codigos("func f(a: decimal) -> decimal\nreturn 1\nend\ndisplay f(1)")
+                .is_empty()
+        );
+        assert_eq!(
+            avisos_codigos("func f() -> decimal\ndecimal y = 2\nreturn 1\nend\ndisplay f()"),
+            vec!["NEO4001"]
+        );
+        assert_eq!(
+            avisos_codigos("if true\ndecimal y = 1\nend"),
+            vec!["NEO4001"]
+        );
+    }
+
+    #[test]
+    fn codigo_inalcancavel_gera_aviso() {
+        assert_eq!(
+            avisos_codigos("func f() -> decimal\nreturn 1\ndisplay 2\nend\ndisplay f()"),
+            vec!["NEO4002"]
+        );
+        let com_else = "func f(x: decimal) -> decimal\nif x > 0\nreturn 1\nelse\nreturn 2\nend\ndisplay 3\nend\ndisplay f(1)";
+        assert_eq!(avisos_codigos(com_else), vec!["NEO4002"]);
+        let sem_else = "func f(x: decimal) -> decimal\nif x > 0\nreturn 1\nend\nreturn 2\nend\ndisplay f(1)";
+        assert!(avisos_codigos(sem_else).is_empty());
+    }
+
+    #[test]
+    fn valor_descartado_gera_aviso() {
+        assert_eq!(
+            avisos_codigos("func f() -> decimal\nreturn 1\nend\nf()"),
+            vec!["NEO4003"]
+        );
+        assert!(avisos_codigos("func g() -> vazio\ndisplay 1\nend\ng()").is_empty());
+    }
+
+    #[test]
+    fn aviso_aparece_formatado_como_aviso() {
+        let fonte = "decimal x = 1";
+        let tokens = lex(fonte).expect("lexer");
+        let mut parser = Parser::novo(tokens);
+        let programa = parser.analisar().expect("parser");
+        let encontrados = crate::avisos::analisar(&programa);
+        assert_eq!(encontrados.len(), 1);
+        let texto = crate::diagnostico::formatar_diagnostico(&encontrados[0], "t.neo", fonte);
+        assert!(texto.contains("aviso[NEO4001]: Variável não utilizada"));
+        assert!(texto.contains("t.neo:1:9"));
+        assert!(texto.contains("1 | decimal x = 1"));
+        assert!(texto.contains("ajuda:"));
+        assert!(!texto.contains("erro["));
+    }
+
+    #[test]
+    fn json_mostra_os_campos_do_diagnostico() {
+        let d = crate::diagnostico::Diagnostico::aviso(
+            "NEO4001",
+            Posicao::nova(1, 9).ate(10),
+            "msg".to_string(),
+        );
+        let texto = crate::json::para_json("a.neo", "0.6.1", &[d]);
+        assert!(texto.contains("\"arquivo\": \"a.neo\""));
+        assert!(texto.contains("\"codigo\": \"NEO4001\""));
+        assert!(texto.contains("\"severidade\": \"aviso\""));
+        assert!(texto.contains("\"linha\": 1, \"coluna\": 9, \"coluna_fim\": 10"));
+        assert!(texto.contains("\"esperado\": null"));
+        assert!(texto.contains("\"resumo\": { \"erros\": 0, \"avisos\": 1 }"));
+    }
+
+    #[test]
+    fn json_escapa_aspas_barras_e_quebras_de_linha() {
+        let d = crate::diagnostico::Diagnostico::aviso(
+            "NEO4001",
+            Posicao::nova(1, 1),
+            "a \"b\" \\ \n c".to_string(),
+        );
+        let texto = crate::json::para_json("a.neo", "0.6.1", &[d]);
+        assert!(texto.contains("a \\\"b\\\" \\\\ \\n c"));
+    }
+
+    #[test]
+    fn json_sem_diagnosticos() {
+        let texto = crate::json::para_json("a.neo", "0.6.1", &[]);
+        assert!(texto.contains("\"diagnosticos\": [],"));
+        assert!(texto.contains("\"resumo\": { \"erros\": 0, \"avisos\": 0 }"));
+    }
+
+    #[test]
+    fn opcoes_de_avisos_e_formato() {
+        let args = |v: &[&str]| -> Vec<String> { v.iter().map(|s| s.to_string()).collect() };
+        let o = crate::cli::ler_opcoes(&args(&[
+            "neocobol",
+            "check",
+            "--sem-avisos",
+            "--formato",
+            "json",
+            "a.neo",
+        ]))
+        .expect("deve aceitar");
+        assert!(o.sem_avisos && o.json && !o.executar);
+        let o = crate::cli::ler_opcoes(&args(&["neocobol", "--formato=json", "check", "a.neo"]))
+            .expect("deve aceitar");
+        assert!(o.json);
+        let o = crate::cli::ler_opcoes(&args(&["neocobol", "--formato", "texto", "a.neo"]))
+            .expect("deve aceitar");
+        assert!(!o.json);
+        assert!(crate::cli::ler_opcoes(&args(&["neocobol", "--formato"])).is_err());
+        assert!(crate::cli::ler_opcoes(&args(&["neocobol", "--formato", "xml", "a.neo"])).is_err());
+    }
+
+    fn avisos_codigos(fonte: &str) -> Vec<&'static str> {
+        let tokens = lex(fonte).expect("lexer");
+        let mut parser = Parser::novo(tokens);
+        let programa = parser.analisar().expect("parser");
+        let mut sem = AnalisadorSemantico::novo();
+        sem.analisar(&programa).expect("semantica");
+        crate::avisos::analisar(&programa)
+            .iter()
+            .map(|d| d.codigo)
+            .collect()
+    }
+
+    #[test]
+    fn varios_erros_semanticos_aparecem_juntos() {
+        let fonte = "decimal a = \"x\"\ndisplay total\ndecimal b = 1 + \"y\"";
+        assert_eq!(
+            so_codigos_e_linhas(fonte),
+            vec![("NEO2002", 1), ("NEO2101", 2), ("NEO2001", 3)]
+        );
+    }
+
+    #[test]
+    fn declaracao_com_erro_nao_gera_erro_em_cascata() {
+        let erros = erros_semanticos("decimal a = \"x\"\ndisplay a");
+        assert_eq!(erros.len(), 1);
+        assert_eq!(erros[0].0, "NEO2002");
+    }
+
+    #[test]
+    fn erros_em_funcoes_e_no_codigo_principal() {
+        let fonte = "func f() -> decimal\n    decimal a = \"x\"\n    return a\nend\ndisplay total";
+        assert_eq!(
+            so_codigos_e_linhas(fonte),
+            vec![("NEO2002", 2), ("NEO2101", 5)]
+        );
+    }
+
+    #[test]
+    fn erros_em_blocos_continuam() {
+        let fonte = "if true\n    display a\n    display b\nend";
+        assert_eq!(
+            so_codigos_e_linhas(fonte),
+            vec![("NEO2101", 2), ("NEO2101", 3)]
+        );
+    }
+
+    #[test]
+    fn condicao_invalida_nao_impede_analisar_o_bloco() {
+        let fonte = "if 1\n    display total\nend";
+        assert_eq!(
+            so_codigos_e_linhas(fonte),
+            vec![("NEO2003", 1), ("NEO2101", 2)]
+        );
+    }
+
+    #[test]
+    fn duplicada_e_outro_erro_juntos() {
+        let fonte = "decimal x = 1\ndecimal x = 2\ndisplay total";
+        assert_eq!(
+            so_codigos_e_linhas(fonte),
+            vec![("NEO2104", 2), ("NEO2101", 3)]
+        );
+    }
+
+    #[test]
+    fn analisar_continua_devolvendo_o_primeiro_erro() {
+        let erro = analisar("decimal a = \"x\"\ndisplay total").expect_err("deve falhar");
+        assert_eq!(erro.para_diagnostico().codigo, "NEO2002");
+    }
+
+    #[test]
+    fn sugere_variavel_parecida() {
+        for escrito in ["totl", "toatl", "Total"] {
+            let fonte = format!("decimal total = 1\ndisplay {}", escrito);
+            let erros = erros_semanticos(&fonte);
+            assert_eq!(erros.len(), 1, "fonte: {}", fonte);
+            assert_eq!(erros[0].2.as_deref(), Some("total"), "fonte: {}", fonte);
+        }
+    }
+
+    #[test]
+    fn sugere_funcao_parecida() {
+        let fonte = "func somar(a: decimal, b: decimal) -> decimal\n    return a + b\nend\ndisplay sumar(1, 2)";
+        let erros = erros_semanticos(fonte);
+        assert_eq!(erros.len(), 1);
+        assert_eq!(erros[0].0, "NEO2102");
+        assert_eq!(erros[0].2.as_deref(), Some("somar"));
+    }
+
+    #[test]
+    fn sugere_variavel_local_dentro_de_funcao() {
+        let fonte = "func f(preco: decimal) -> decimal\n    return prec\nend\ndisplay f(1)";
+        let erros = erros_semanticos(fonte);
+        assert_eq!(erros.len(), 1);
+        assert_eq!(erros[0].0, "NEO2101");
+        assert_eq!(erros[0].2.as_deref(), Some("preco"));
+    }
+
+    #[test]
+    fn nao_sugere_quando_nada_parece() {
+        let erros = erros_semanticos("decimal total = 1\ndisplay xyz");
+        assert_eq!(erros.len(), 1);
+        assert_eq!(erros[0].2, None);
+    }
+
+    #[test]
+    fn sugere_palavra_da_linguagem() {
+        for (fonte, esperado) in [
+            ("dysplay \"oi\"", "display"),
+            ("whle x > 1", "while"),
+            ("fnc f()", "func"),
+        ] {
+            let leitura = ler_programa(fonte);
+            assert_eq!(leitura.erros.len(), 1, "fonte: {}", fonte);
+            assert_eq!(leitura.erros[0].1.as_deref(), Some(esperado), "fonte: {}", fonte);
+        }
+        assert_eq!(sugerir_palavra("display"), None);
+        assert_eq!(sugerir_palavra("xyz"), None);
+        assert_eq!(sugerir_palavra("cont"), None);
+    }
+
+    #[test]
+    fn distancia_entre_palavras() {
+        assert_eq!(distancia("", "abc"), 3);
+        assert_eq!(distancia("total", "total"), 0);
+        assert_eq!(distancia("totl", "total"), 1);
+        assert_eq!(distancia("toatl", "total"), 1);
+        assert_eq!(distancia("kitten", "sitting"), 3);
+    }
+
+    fn erros_semanticos(fonte: &str) -> Vec<(&'static str, usize, Option<String>)> {
+        let leitura = ler_programa(fonte);
+        assert!(
+            leitura.erros.is_empty(),
+            "erro de leitura: {:?}",
+            leitura.erros.first()
+        );
+        verificar_programa(&leitura.programa)
+            .iter()
+            .map(|(e, s)| (e.para_diagnostico().codigo, e.posicao().linha, s.clone()))
+            .collect()
+    }
+
+    fn so_codigos_e_linhas(fonte: &str) -> Vec<(&'static str, usize)> {
+        erros_semanticos(fonte)
+            .iter()
+            .map(|(c, l, _)| (*c, *l))
+            .collect()
+    }
+
+    #[test]
+    fn sugestao_de_palavra_aponta_para_o_nome() {
+        let leitura = ler_programa("dysplay \"oi\"");
+        assert_eq!(leitura.erros.len(), 1);
+        let pos = leitura.erros[0].0.posicao();
+        assert_eq!((pos.linha, pos.coluna, pos.fim), (1, 1, 8));
+        let leitura = ler_programa("x 5");
+        let pos = leitura.erros[0].0.posicao();
+        assert_eq!((pos.linha, pos.coluna), (1, 3));
+    }
+
+    #[test]
+    fn lexer_acha_varios_erros_e_continua() {
+        let (tokens, erros) = lex_tudo("decimal a = 1 @ 2\n\"abc\ndecimal b = 1.2.3");
+        let codigos: Vec<&str> = erros.iter().map(|e| e.para_diagnostico().codigo).collect();
+        assert_eq!(codigos, vec!["NEO1001", "NEO1002", "NEO1003"]);
+        assert_eq!(tokens.last().map(|t| t.kind.clone()), Some(TokenKind::Fim));
+    }
+
+    #[test]
+    fn lexer_nao_perde_os_tokens_validos() {
+        let (tokens, erros) = lex_tudo("1 @ 2");
+        assert_eq!(erros.len(), 1);
+        let kinds: Vec<TokenKind> = tokens.iter().map(|t| t.kind.clone()).collect();
+        assert_eq!(
+            kinds,
+            vec![TokenKind::Numero, TokenKind::Numero, TokenKind::Fim]
+        );
+    }
+
+    #[test]
+    fn lexer_limita_a_quantidade_de_erros() {
+        let (_, erros) = lex_tudo(&"@".repeat(5000));
+        assert_eq!(erros.len(), MAX_ERROS_LEXICOS);
+    }
+
+    #[test]
+    fn leitura_com_erro_lexico_nao_roda_o_parser() {
+        let leitura = ler_programa("display \"abc\nx 5");
+        assert!(!leitura.lexico_ok);
+        assert_eq!(codigos_e_linhas(&leitura.erros), vec![("NEO1002", 1)]);
+    }
+
+    #[test]
+    fn parser_se_recupera_e_acha_varios_erros() {
+        let leitura = ler_programa("decimal a =\ndisplay total\nx 5\ndecimal b = 2");
+        assert_eq!(
+            codigos_e_linhas(&leitura.erros),
+            vec![("NEO1102", 2), ("NEO1105", 3)]
+        );
+    }
+
+    #[test]
+    fn parser_se_recupera_dentro_de_blocos() {
+        let leitura = ler_programa("if true\n    x 5\n    y 6\nend\ndisplay 3");
+        assert_eq!(
+            codigos_e_linhas(&leitura.erros),
+            vec![("NEO1105", 2), ("NEO1105", 3)]
+        );
+    }
+
+    #[test]
+    fn end_solto_depois_de_um_erro_nao_gera_erro_em_cascata() {
+        let leitura = ler_programa("if (1 +\n    display 1\nend\ndisplay 2");
+        assert_eq!(codigos_e_linhas(&leitura.erros), vec![("NEO1102", 2)]);
+    }
+
+    #[test]
+    fn aninhamento_profundo_gera_um_erro_so() {
+        em_thread_grande(aninhamento_unico_corpo);
+    }
+
+    fn aninhamento_unico_corpo() {
+        let leitura = ler_programa(&"if true\n".repeat(5000));
+        assert_eq!(leitura.erros.len(), 1);
+        assert_eq!(leitura.erros[0].0.para_diagnostico().codigo, "NEO1107");
+        let fonte = format!("display {}1{}", "(".repeat(5000), ")".repeat(5000));
+        let leitura = ler_programa(&fonte);
+        assert_eq!(leitura.erros.len(), 1);
+        assert_eq!(leitura.erros[0].0.para_diagnostico().codigo, "NEO1107");
+    }
+
+    #[test]
+    fn so_o_primeiro_erro_de_cada_linha_e_mostrado() {
+        let erro = |linha: usize, codigo: &'static str| NeoErro::Sintaxe {
+            pos: Posicao::nova(linha, 1),
+            codigo,
+            mensagem: "x".to_string(),
+        };
+        let achados = vec![
+            (erro(1, "NEO1101"), None),
+            (erro(1, "NEO1102"), None),
+            (erro(2, "NEO1103"), None),
+        ];
+        assert_eq!(
+            codigos_e_linhas(&um_por_linha(achados)),
+            vec![("NEO1101", 1), ("NEO1103", 2)]
+        );
+    }
+
+    fn codigos_e_linhas(achados: &[Achado]) -> Vec<(&'static str, usize)> {
+        achados
+            .iter()
+            .map(|(e, _)| {
+                let d = e.para_diagnostico();
+                (d.codigo, d.pos.linha)
+            })
+            .collect()
     }
 
     #[test]
