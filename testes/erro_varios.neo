@@ -1,0 +1,3 @@
+decimal a = "x"
+display total
+decimal b = 1 + "y"

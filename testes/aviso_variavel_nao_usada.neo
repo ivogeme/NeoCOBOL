@@ -1,0 +1,3 @@
+decimal usada = 1
+decimal sobra = 2
+display usada

@@ -1,1 +1,2 @@
 decimal x = 10 / 0
+display x

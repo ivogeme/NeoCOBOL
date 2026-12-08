@@ -1,0 +1,5 @@
+func f() -> decimal
+    return 1
+    display 2
+end
+display f()

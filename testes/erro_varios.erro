@@ -1,0 +1,29 @@
+erro[NEO2002]: Tipo incompatível em declaração ou atribuição
+ --> testes/erro_varios.neo:1:13
+  |
+1 | decimal a = "x"
+  |             ^^^
+  = esperado: decimal
+  = recebido: string
+  = A declaração de 'a' exige que o valor inicial seja decimal.
+  = ajuda: O valor precisa ter o mesmo tipo da variável. Não há conversão automática.
+
+erro[NEO2101]: Variável não declarada
+ --> testes/erro_varios.neo:2:9
+  |
+2 | display total
+  |         ^^^^^
+  = A variável 'total' não foi declarada. Declare-a antes de usá-la. Dentro de funções, só estão disponíveis os parâmetros, as variáveis da própria função e as globais.
+  = ajuda: Declare a variável antes de usá-la, por exemplo: decimal nome = 0
+
+erro[NEO2001]: Tipos incompatíveis
+ --> testes/erro_varios.neo:3:15
+  |
+3 | decimal b = 1 + "y"
+  |               ^
+  = esperado: decimal + decimal ou string + string
+  = recebido: decimal + string
+  = Não há conversão implícita entre os tipos.
+  = ajuda: Os dois lados da operação precisam ter tipos compatíveis. Não há conversão automática.
+
+3 erros.

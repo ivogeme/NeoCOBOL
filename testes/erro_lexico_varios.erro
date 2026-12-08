@@ -1,0 +1,25 @@
+erro[NEO1001]: Caractere desconhecido
+ --> testes/erro_lexico_varios.neo:1:15
+  |
+1 | decimal a = 1 @ 2
+  |               ^
+  = Caractere desconhecido '@'.
+  = ajuda: Remova o caractere ou coloque-o dentro de um texto entre aspas.
+
+erro[NEO1002]: String não terminada
+ --> testes/erro_lexico_varios.neo:2:9
+  |
+2 | display "abc
+  |         ^^^^
+  = String não terminada. A string começou na coluna 9 e deveria terminar com '"'.
+  = ajuda: Feche o texto com aspas duplas.
+
+erro[NEO1003]: Número decimal inválido
+ --> testes/erro_lexico_varios.neo:3:16
+  |
+3 | decimal b = 1.2.3
+  |                ^
+  = Número possui mais de um ponto decimal. Exemplo válido: 12.50.
+  = ajuda: Use apenas um ponto decimal, por exemplo 12.50.
+
+3 erros.
