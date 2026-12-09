@@ -1,4 +1,3 @@
-
 # NeoCOBOL
 
 Uma linguagem de programação experimental, inspirada na clareza do COBOL, feita do zero em Rust.
@@ -221,42 +220,4 @@ O projeto é experimental. As versões 0.x podem quebrar compatibilidade, e cada
 
 ## Licença
 
-NeoCOBOL é distribuído sob a licença Apache License 2.0. Consulte o arquivo [LICENSE](LICENSE).00 operadores; há limites de aproximadamente 50 níveis de parênteses ou chamadas aninhadas e 150 níveis de blocos.
-- Não há arrays, registros, `for`, `else if`, biblioteca padrão, módulos ou acesso a arquivos pela própria linguagem.
-- Ainda não existe compilação de programas NeoCOBOL para código nativo.
-
-## Próximos objetivos
-
-Os objetivos futuros podem mudar e não estão em ordem fixa:
-
-- Definir a política de idioma das palavras-chave.
-- Aprimorar arredondamento e formatação de decimais e valores monetários.
-- Adicionar registros e outras estruturas de dados.
-- Implementar entrada de dados e operações com arquivos.
-- Explorar arrays, `else if` e `for`.
-- Criar uma biblioteca padrão e um sistema de módulos.
-- Ampliar as ferramentas de desenvolvimento, os testes e os diagnósticos.
-
-## Filosofia
-
-A NeoCOBOL nasceu da ideia de que a legibilidade do COBOL continua valiosa, mesmo que sua sintaxe e seu ecossistema pertençam a outra época. Em vez de reproduzir a linguagem original, o projeto constrói uma alternativa experimental com ferramentas modernas.
-
-**O que preservar:**
-
-- **Legibilidade:** programas fáceis de acompanhar, inclusive para iniciantes.
-- **Cálculos decimais:** operações adequadas a valores que exigem representação decimal, respeitados os limites do tipo utilizado.
-- **Dados organizados:** uma direção para versões futuras, especialmente em aplicações administrativas.
-
-**O que fazer de diferente:**
-
-- Uma sintaxe pequena, com tipos explícitos e mensagens de erro em português.
-- Um interpretador em Rust que pode ser utilizado também no Android via Termux.
-- Um projeto experimental que evolui em etapas, sem adicionar complexidade desnecessária.
-
-> Uma linguagem não precisa ser enorme para ser útil.
-
-As versões `0.x` podem introduzir mudanças incompatíveis. Essas alterações são documentadas no [CHANGELOG](CHANGELOG.md).
-
-## Licença
-
-A NeoCOBOL é distribuída sob a **Apache License 2.0**. Consulte o arquivo [LICENSE](LICENSE).
+NeoCOBOL é distribuído sob a licença Apache License 2.0. Consulte o arquivo [LICENSE](LICENSE).
