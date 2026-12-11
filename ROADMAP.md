@@ -17,7 +17,7 @@ Este roteiro é um plano e pode mudar. Cada versão tem um foco, e as quebras de
 8. Bibliotecas externas, em caráter experimental, depois que módulos e pacotes estiverem estáveis.
 9. Especificação oficial da sintaxe e da semântica, escrita aos poucos e concluída antes da versão 1.0.
 
-    Funcionalidades planejadas para antes da versão 1.0
+## Funcionalidades planejadas para antes da versão 1.0
 [ ] Compilação nativa leve.
 [ ] Sistema de Editions para retrocompatibilidade, inspirado no Rust.
 [ ] Interoperabilidade entre NeoCOBOL e COBOL legado.
