@@ -52,7 +52,7 @@ Cada erro da NeoCOBOL tem um código estável: ele identifica o tipo de erro e n
 | NEO3002 | Módulo por zero | Confira se o divisor pode ser zero antes de usar `%`. |
 | NEO3003 | Overflow aritmético | O resultado ficou grande demais para o tipo decimal. |
 | NEO3004 | Limite de chamadas excedido | Isso costuma indicar uma recursão sem condição de parada. |
-| NEO3005 | Variável não encontrada na execução | Sem dica específica. |
+| NEO3005 | Variável não encontrada na execução | Uma função usou uma variável global que ainda não tinha sido declarada quando foi chamada. Declare a variável global antes da primeira chamada da função. |
 | NEO3006 | Função não encontrada na execução | Sem dica específica. |
 | NEO3007 | Quantidade incorreta de argumentos (execução) | Sem dica específica. |
 | NEO3008 | Retorno diferente do declarado | Sem dica específica. |
