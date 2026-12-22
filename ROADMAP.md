@@ -6,7 +6,7 @@ Este roteiro é um plano e pode mudar. Cada versão tem um foco, e as quebras de
 
 Foco: consistência. As mudanças estão no CHANGELOG.
 
-## Próximas versões (sem número definido)
+## Próximas versões (6.2)
 
 1. Definir o idioma das palavras da linguagem.
 2. Arredondamento e formatação de decimais e moeda.
@@ -18,7 +18,7 @@ Foco: consistência. As mudanças estão no CHANGELOG.
 8. Bibliotecas externas, em caráter experimental, depois que módulos e pacotes estiverem estáveis.
 9. Especificação oficial da sintaxe e da semântica, escrita aos poucos e concluída antes da versão 1.0.
 
-## Funcionalidades planejadas para antes da versão 1.0
+## Funcionalidades planejadas para antes da versão 7.0
 
 1. Compilação nativa leve.
 2. Sistema de Editions para retrocompatibilidade, inspirado no Rust.
