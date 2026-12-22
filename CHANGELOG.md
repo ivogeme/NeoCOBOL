@@ -1,6 +1,35 @@
 # Changelog
 
-Todas as mudanças importantes da NeoCOBOL serão documentadas neste arquivo.
+Todas as mudanças importantes do NeoCOBOL serão documentadas neste arquivo.
+
+## [0.6.1.1] - em desenvolvimento
+
+Foco: consistência. Esta versão muda o comportamento de alguns programas e **quebra compatibilidade com a 0.6.1**.
+
+### Alterado (quebra compatibilidade)
+
+- Uma chamada de função `vazio` só pode ser usada como instrução. Em qualquer lugar que pede um valor (`display`, declaração, atribuição, argumento, conta, comparação, condição, `return` e texto com `{}`), agora aparece o erro NEO2006. Antes, `display f()` imprimia uma linha em branco, `f() == g()` com duas funções `vazio` dava `true`, e os outros casos davam NEO2002, NEO2003 ou NEO2004.
+- Um `return` sem valor vale quando o próximo token é `end`, `else`, o fim do arquivo ou está em outra linha. Um `return` seguido de instrução gera o aviso NEO4002 em vez de erro de sintaxe. Por isso o valor do `return` precisa começar na mesma linha dele.
+- Nas atribuições compostas (`+=`, `-=`, `*=`, `/=`, `%=`), a variável é lida antes de o lado direito ser calculado, igual a `x = x + f()`. Antes, `x += f()` lia o `x` depois da chamada, e o resultado mudava se `f` alterasse `x`.
+
+### Melhorias
+
+- O NEO3005 ganhou mensagem e ajuda que explicam o caso real: uma função usou uma variável global que ainda não tinha sido declarada quando foi chamada.
+- As funções passam a ser guardadas com `Rc`: a chamada não copia mais o corpo da função, e programas com recursão ficam mais rápidos.
+- `--ajuda` cita o código de saída 101.
+- A versão exibida pelo programa é 0.6.1.1.
+
+### Interno
+
+- Removida a dependência `rust_decimal_macros`, que não era usada.
+
+### Testes
+
+- 104 testes unitários (eram 98), 24 testes do executável e o teste dos programas completos.
+
+### Limitações conhecidas
+
+- Uma função pode usar uma global declarada mais abaixo no arquivo, mas se for chamada antes da declaração o erro NEO3005 aparece na execução.
 
 ## [0.6.1] - 2026-12-08
 

@@ -2,7 +2,7 @@
 
 Uma linguagem de programação experimental, inspirada na clareza do COBOL, feita do zero em Rust.
 
-**Versão atual: 0.6.1.** Esta versão mostra vários erros de uma vez e avisos, e **quebra compatibilidade** com a 0.6.0. Veja o [CHANGELOG](CHANGELOG.md).
+**Versão atual: 0.6.1.1.** Esta versão corrige inconsistências da linguagem e **quebra compatibilidade** com a 0.6.1. Veja o [CHANGELOG](CHANGELOG.md).
 
 ## O que é
 
@@ -69,7 +69,7 @@ Toda variável é declarada com tipo e valor inicial. Os tipos são `decimal`, `
 - Lógicos: `and or not`
 - Atribuição composta: `+= -= *= /= %=`
 
-O `not` vale sobre a comparação inteira: `not x > 5` é o mesmo que `not (x > 5)`. O `and` e o `or` não calculam o lado direito quando o resultado já está decidido.
+O `not` vale sobre a comparação inteira: `not x > 5` é o mesmo que `not (x > 5)`. O `and` e o `or` não calculam o lado direito quando o resultado já está decidido. As contas são calculadas da esquerda para a direita, e em `x += f()` o `x` é lido antes de `f()` ser chamada.
 
 ### Condicionais e repetição
 
@@ -109,6 +109,9 @@ saudar("Ana")
 - Parâmetros e retorno são tipados.
 - Uma função enxerga apenas seus parâmetros, suas variáveis locais e as variáveis globais, nunca as variáveis locais de quem a chamou.
 - Uma função com retorno precisa devolver valor em todos os caminhos.
+- O valor do `return` precisa começar na mesma linha dele. Um `return` sozinho encerra uma função `vazio`.
+- Uma função `vazio` só pode ser chamada como instrução. Usá-la como valor (em `display`, numa conta, numa comparação ou num texto com `{}`) é o erro NEO2006.
+- Uma função pode usar variáveis globais declaradas mais abaixo no arquivo, mas elas precisam existir quando a função é chamada. Se a chamada vier antes da declaração, aparece o erro NEO3005.
 - Chamar como instrução uma função que devolve valor gera o aviso NEO4003. Se a função só executa uma ação, declare-a com `-> vazio`.
 - Funções só podem ser definidas no nível principal do programa.
 - A recursão é limitada a 256 chamadas.
@@ -163,9 +166,17 @@ Runtime → Execução
 
 ## Testes
 
-- `cargo test` roda mais de 120 testes: os unitários (códigos, posições, avisos, JSON, sugestões e entradas inválidas), os da linha de comando (`tests/cli.rs`) e o dos programas completos (`tests/exemplos.rs`).
+- `cargo test` roda mais de 125 testes: os unitários (códigos, posições, avisos, JSON, sugestões e entradas inválidas), os da linha de comando (`tests/cli.rs`) e o dos programas completos (`tests/exemplos.rs`).
 - A pasta `testes/` tem programas `.neo`. Para cada `nome.neo`, o arquivo `nome.saida` guarda a saída esperada e `nome.erro` guarda os erros e avisos esperados (um arquivo ausente conta como vazio). Os programas que começam com `erro_` devem terminar com código de saída 1.
 - Para rodar um programa à mão: `cargo run -- testes/basico.neo`.
+
+## Mudanças da 0.6.1.1 (quebram compatibilidade)
+
+- Uma chamada de função `vazio` só pode ser usada como instrução; em qualquer outro lugar dá o erro NEO2006.
+- O valor do `return` precisa começar na mesma linha dele.
+- Em `x += f()`, o `x` é lido antes de `f()` ser chamada.
+
+Detalhes no [CHANGELOG](CHANGELOG.md).
 
 ## Mudanças da 0.6.1 (quebram compatibilidade)
 

@@ -1,11 +1,12 @@
 # Roteiro
 
-Este roteiro é um plano e pode mudar. Cada versão tem um foco, e as quebras de compatibilidade são registradas no [CHANGELOG.md).
+Este roteiro é um plano e pode mudar. Cada versão tem um foco, e as quebras de compatibilidade são registradas no [CHANGELOG.md](CHANGELOG.md).
 
+## 0.6.1.1 (em desenvolvimento)
 
+Foco: consistência. As mudanças estão no CHANGELOG.
 
-
-## 0.6.2
+## Próximas versões (sem número definido)
 
 1. Definir o idioma das palavras da linguagem.
 2. Arredondamento e formatação de decimais e moeda.
@@ -18,8 +19,8 @@ Este roteiro é um plano e pode mudar. Cada versão tem um foco, e as quebras de
 9. Especificação oficial da sintaxe e da semântica, escrita aos poucos e concluída antes da versão 1.0.
 
 ## Funcionalidades planejadas para antes da versão 1.0
-10. Compilação nativa leve.
-11. Sistema de Editions para retrocompatibilidade, inspirado no Rust.
-12. Interoperabilidade entre NeoCOBOL e COBOL legado.
-13. Conversor de códigos COBOL simples e pequenos para NeoCOBOL
 
+1. Compilação nativa leve.
+2. Sistema de Editions para retrocompatibilidade, inspirado no Rust.
+3. Interoperabilidade entre NeoCOBOL e COBOL legado.
+4. Conversor de códigos COBOL simples e pequenos para NeoCOBOL.

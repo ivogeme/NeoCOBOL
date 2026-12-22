@@ -30,11 +30,11 @@ Cada erro da NeoCOBOL tem um código estável: ele identifica o tipo de erro e n
 | Código | Erro | O que fazer |
 | --- | --- | --- |
 | NEO2001 | Tipos incompatíveis | Os dois lados da operação precisam ter tipos compatíveis. Não há conversão automática. |
-| NEO2002 | Tipo incompatível em declaração ou atribuição | O valor precisa ter o mesmo tipo da variável. |
+| NEO2002 | Tipo incompatível em declaração ou atribuição | O valor precisa ter o mesmo tipo da variável. Não há conversão automática. |
 | NEO2003 | Condição que não é boolean | A condição precisa resultar em true ou false, por exemplo `x > 0`. |
 | NEO2004 | Tipo incorreto de argumento | Passe o argumento com o tipo declarado no parâmetro da função. |
 | NEO2005 | Tipo de retorno incompatível | O valor devolvido precisa ter o tipo declarado depois de `->`. |
-| NEO2006 | Valor vazio usado como valor | Uma função `vazio` não devolve valor; use-a como instrução. |
+| NEO2006 | Valor vazio usado como valor | Uma função `vazio` não devolve valor. Use-a sozinha, como instrução (por exemplo `limpar()`), e não dentro de `display`, de uma conta, de uma comparação, de uma declaração, de um argumento ou de um texto com `{}`. |
 | NEO2101 | Variável não declarada | Declare a variável antes de usá-la, por exemplo `decimal nome = 0`. Se houver um nome parecido, o programa sugere a correção. |
 | NEO2102 | Função não encontrada | Confira o nome da função e se ela foi declarada com `func`. Se houver um nome parecido, o programa sugere a correção. |
 | NEO2103 | Quantidade incorreta de argumentos | Confira quantos parâmetros a função declara. |
