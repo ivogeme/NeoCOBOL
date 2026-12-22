@@ -1,0 +1,7 @@
+aviso[NEO4002]: Código inalcançável
+ --> testes/aviso_inalcancavel.neo:3:5
+  |
+3 |     display 2
+  |     ^^^^^^^
+  = Esta instrução nunca será executada, porque vem depois de um 'return'.
+  = ajuda: Remova as instruções depois do return ou mova o return para o fim.

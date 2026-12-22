@@ -1,0 +1,7 @@
+aviso[NEO4003]: Valor devolvido e descartado
+ --> testes/aviso_valor_descartado.neo:5:1
+  |
+5 | contar()
+  | ^^^^^^
+  = O valor devolvido por 'contar' é descartado.
+  = ajuda: Se a função só executa uma ação, declare-a com '-> vazio'. Se o valor importa, guarde-o numa variável.

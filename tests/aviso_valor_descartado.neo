@@ -1,0 +1,5 @@
+func contar() -> decimal
+    display "contando"
+    return 3
+end
+contar()

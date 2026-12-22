@@ -1,0 +1,17 @@
+erro[NEO1105]: Atribuição incompleta
+ --> testes/erro_sintaxe_em_bloco.neo:2:7
+  |
+2 |     x 5
+  |       ^
+  = Esperado '=', '+=', '-=', '*=', '/=' ou '%=' após o identificador.
+  = ajuda: Depois do nome, use '=' ou um operador como '+='.
+
+erro[NEO1105]: Atribuição incompleta
+ --> testes/erro_sintaxe_em_bloco.neo:3:7
+  |
+3 |     y 6
+  |       ^
+  = Esperado '=', '+=', '-=', '*=', '/=' ou '%=' após o identificador.
+  = ajuda: Depois do nome, use '=' ou um operador como '+='.
+
+2 erros.

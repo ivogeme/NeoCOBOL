@@ -1,0 +1,17 @@
+erro[NEO1102]: Expressão inesperada ou incompleta
+ --> testes/erro_sintaxe_varios.neo:2:1
+  |
+2 | display total
+  | ^^^^^^^
+  = Expressão inesperada 'display'. Esperado número, string, true, false, variável, chamada de função ou expressão entre parênteses.
+  = ajuda: Complete a expressão: falta um valor, uma variável ou uma chamada de função.
+
+erro[NEO1105]: Atribuição incompleta
+ --> testes/erro_sintaxe_varios.neo:3:3
+  |
+3 | x 5
+  |   ^
+  = Esperado '=', '+=', '-=', '*=', '/=' ou '%=' após o identificador.
+  = ajuda: Depois do nome, use '=' ou um operador como '+='.
+
+2 erros.

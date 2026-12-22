@@ -1,0 +1,7 @@
+aviso[NEO4001]: Variável não utilizada
+ --> testes/aviso_variavel_nao_usada.neo:2:9
+  |
+2 | decimal sobra = 2
+  |         ^^^^^
+  = A variável 'sobra' é declarada, mas o valor dela nunca é usado.
+  = ajuda: Remova a variável ou use o valor dela. Atribuir um valor novo não conta como uso.
