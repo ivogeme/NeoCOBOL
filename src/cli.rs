@@ -7,7 +7,7 @@ use std::fs;
 use crate::diagnostico::{self, Diagnostico, NeoErro, Posicao, Severidade};
 use crate::{Runtime, avisos, json, ler_programa, verificar_programa};
 
-pub const VERSAO: &str = "0.6.1";
+pub const VERSAO: &str = "0.6.1.1";
 
 // O interpretador roda numa thread com pilha grande, para que programas
 // profundos (recursão, expressões aninhadas) não estourem a pilha comum.
@@ -227,7 +227,7 @@ fn mostrar_ajuda() {
     println!("  --formato json       com check, mostra os diagnósticos em JSON");
     println!("  --versao             mostra a versão");
     println!("  --ajuda              mostra esta ajuda");
-    println!("Códigos de saída: 0 (sucesso), 1 (erro no programa), 2 (opção inválida).");
+    println!("Códigos de saída: 0 (sucesso), 1 (erro no programa), 2 (opção inválida), 101 (falha interna).");
 }
 
 fn processar(argumentos: Vec<String>) -> i32 {

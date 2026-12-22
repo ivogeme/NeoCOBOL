@@ -327,7 +327,7 @@ pub const TABELA: &[Entrada] = &[
     Entrada {
         codigo: "NEO2006",
         titulo: "Valor vazio usado como valor",
-        ajuda: Some("Uma função 'vazio' não devolve valor; use-a como instrução."),
+        ajuda: Some("Uma função 'vazio' não devolve valor. Use-a sozinha, como instrução (por exemplo limpar()), e não dentro de display, de uma conta, de uma comparação, de uma declaração, de um argumento ou de um texto interpolado."),
     },
     Entrada {
         codigo: "NEO2101",
@@ -392,7 +392,7 @@ pub const TABELA: &[Entrada] = &[
     Entrada {
         codigo: "NEO3005",
         titulo: "Variável não encontrada na execução",
-        ajuda: None,
+        ajuda: Some("Se a variável é global e foi usada por uma função, declare-a antes da primeira chamada dessa função."),
     },
     Entrada {
         codigo: "NEO3006",

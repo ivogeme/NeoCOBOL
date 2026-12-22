@@ -1,5 +1,6 @@
 use rust_decimal::Decimal;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::env;
 use std::str::FromStr;
 
@@ -10,9 +11,9 @@ mod json;
 use diagnostico::{NeoErro, Posicao};
 
 // ================================================================
-// NeoCOBOL 0.6.1
+// NeoCOBOL 0.6.1.1
 //
-// Foco desta versão: avisos e vários erros de uma vez (0.6.0: diagnósticos).
+// Foco desta versão: consistência da linguagem (0.6.1: avisos e vários erros de uma vez).
 // - código de erro por tipo de erro (NEO1xxx a NEO3xxx)
 // - trecho do código com indicador da posição e dica de correção
 // - comando check e saída limpa por padrão (--detalhes mostra as etapas)
@@ -956,9 +957,15 @@ impl Parser {
 
     fn retorno(&mut self) -> Result<Instrucao, NeoErro> {
         let token = self.consumir(TokenKind::Return)?;
-        let valor = match self.token_atual_seguro().kind {
-            TokenKind::End | TokenKind::Else | TokenKind::Fim => None,
-            _ => Some(self.expressao()?),
+        let proximo = self.token_atual_seguro();
+        let sem_valor = matches!(
+            proximo.kind,
+            TokenKind::End | TokenKind::Else | TokenKind::Fim
+        ) || proximo.pos.linha > token.pos.linha;
+        let valor = if sem_valor {
+            None
+        } else {
+            Some(self.expressao()?)
         };
         Ok(Instrucao::Return {
             valor,
@@ -1855,7 +1862,7 @@ impl AnalisadorSemantico {
                 }
             }
             Instrucao::Expressao { valor, .. } => {
-                self.expressao(valor)?;
+                self.expressao_livre(valor)?;
             }
             Instrucao::Display { valor, .. } => {
                 self.expressao(valor)?;
@@ -1962,20 +1969,30 @@ impl AnalisadorSemantico {
         Ok(())
     }
 
+    // Toda expressão que precisa de um valor passa por aqui: chamada de
+    // função `vazio` nunca é valor (NEO2006).
     fn expressao(&self, expr: &Expr) -> Result<Tipo, NeoErro> {
+        let tipo = self.expressao_livre(expr)?;
+        if tipo == Tipo::Vazio {
+            return Err(NeoErro::Tipo {
+                pos: expr.pos,
+                esperado: "decimal, string ou boolean".into(),
+                recebido: "vazio".into(),
+                codigo: "NEO2006",
+                contexto: "Uma função 'vazio' não devolve valor. Use-a sozinha, como instrução."
+                    .into(),
+            });
+        }
+        Ok(tipo)
+    }
+
+    // Igual à anterior, mas aceita `vazio`. Só a chamada solta usa esta.
+    fn expressao_livre(&self, expr: &Expr) -> Result<Tipo, NeoErro> {
         match &expr.kind {
             Expressao::Interpolada(partes) => {
                 for parte in partes {
                     if let ParteTexto::Valor(e) = parte {
-                        let tipo = self.expressao(e)?;
-                        if tipo == Tipo::Vazio {
-                            return Err(NeoErro::Tipo {
-                                pos: e.pos,
-                                esperado: "decimal, string ou boolean".into(),
-                                recebido: "vazio".into(),
-                                codigo: "NEO2006", contexto: "Uma função 'vazio' não produz valor para a interpolação.".into(),
-                            });
-                        }
+                        self.expressao(e)?;
                     }
                 }
                 Ok(Tipo::String)
@@ -2177,7 +2194,7 @@ fn bloco_garante_retorno(bloco: &[Instrucao]) -> bool {
 struct Runtime {
     globais: HashMap<String, NeoValor>,
     locais: Vec<HashMap<String, NeoValor>>,
-    funcoes: HashMap<String, Funcao>,
+    funcoes: HashMap<String, Rc<Funcao>>,
     profundidade_funcoes: usize,
 }
 
@@ -2203,11 +2220,11 @@ impl Runtime {
             {
                 self.funcoes.insert(
                     nome.clone(),
-                    Funcao {
+                    Rc::new(Funcao {
                         parametros: parametros.clone(),
                         retorno: retorno.clone(),
                         bloco: bloco.clone(),
-                    },
+                    }),
                 );
             }
         }
@@ -2245,15 +2262,15 @@ impl Runtime {
                 valor,
                 pos,
             } => {
-                let novo = self.avaliar(valor, *pos)?;
                 let antigo = self.buscar_valor(nome).ok_or_else(|| NeoErro::Runtime {
                     pos: *pos,
                     codigo: "NEO3005",
                     mensagem: format!(
-                        "A variável '{}' não existe em nenhum escopo acessível.",
+                        "A variável '{}' ainda não existe neste ponto da execução. Se ela é global, declare-a antes da primeira chamada da função que a usa.",
                         nome
                     ),
                 })?;
+                let novo = self.avaliar(valor, *pos)?;
                 let resultado = self.aplicar_atribuicao(antigo, novo, operador, *pos)?;
                 if let Some(indice) = self.encontrar_escopo_local(nome) {
                     if let Some(escopo) = self.locais.get_mut(indice) {
@@ -2272,7 +2289,7 @@ impl Runtime {
                         pos: *pos,
                         codigo: "NEO3005",
                         mensagem: format!(
-                            "A variável '{}' não existe em nenhum escopo acessível.",
+                            "A variável '{}' ainda não existe neste ponto da execução. Se ela é global, declare-a antes da primeira chamada da função que a usa.",
                             nome
                         ),
                     });
@@ -2400,7 +2417,7 @@ impl Runtime {
                 pos,
                 codigo: "NEO3005",
                 mensagem: format!(
-                    "A variável '{}' não existe em nenhum escopo acessível.",
+                    "A variável '{}' ainda não existe neste ponto da execução. Se ela é global, declare-a antes da primeira chamada da função que a usa.",
                     nome
                 ),
             }),
@@ -2645,7 +2662,7 @@ impl Runtime {
         pos: Posicao,
     ) -> Result<NeoValor, NeoErro> {
         let funcao = match self.funcoes.get(nome) {
-            Some(f) => f.clone(),
+            Some(f) => Rc::clone(f),
             None => {
                 return Err(NeoErro::Runtime {
                     pos,
@@ -3509,6 +3526,30 @@ string s = "x {a +}"
     }
 
     #[test]
+    fn erros_md_e_a_tabela_tem_os_mesmos_codigos() {
+        let doc = include_str!("../ERROS.md");
+        let no_doc: Vec<&str> = doc
+            .lines()
+            .filter(|l| l.starts_with("| NEO"))
+            .filter_map(|l| l.get(2..9))
+            .collect();
+        for entrada in crate::diagnostico::TABELA.iter() {
+            assert!(
+                no_doc.contains(&entrada.codigo),
+                "falta no ERROS.md: {}",
+                entrada.codigo
+            );
+        }
+        for codigo in &no_doc {
+            assert!(
+                crate::diagnostico::TABELA.iter().any(|e| e.codigo == *codigo),
+                "no ERROS.md mas fora da tabela: {}",
+                codigo
+            );
+        }
+    }
+
+    #[test]
     fn todo_codigo_usado_existe_na_tabela() {
         let fontes = [include_str!("main.rs"), include_str!("cli.rs")];
         let mut total = 0;
@@ -3731,6 +3772,52 @@ string s = "x {a +}"
             codigo_de("decimal x = 79228162514264337593543950335 + 1"),
             "NEO3003"
         );
+    }
+
+    #[test]
+    fn return_sem_valor_seguido_de_instrucao_vira_aviso() {
+        let fonte = "func f() -> vazio\nreturn\ndisplay 1\nend\nf()";
+        assert!(avisos_codigos(fonte).contains(&"NEO4002"));
+    }
+
+    #[test]
+    fn global_declarada_depois_da_chamada_da_funcao_da_neo3005() {
+        let fonte = "func dobro() -> decimal\nreturn taxa * 2\nend\ndecimal r = dobro()\ndecimal taxa = 5\ndisplay r";
+        assert_eq!(codigo_de(fonte), "NEO3005");
+    }
+
+    #[test]
+    fn atribuicao_composta_le_a_variavel_antes_da_chamada() {
+        let cabeca = "decimal x = 10\nfunc f() -> decimal\nx = 100\nreturn 1\nend\n";
+        let composta = format!("{}x += f()\ndecimal z = 1 / (x - 11)", cabeca);
+        let normal = format!("{}x = x + f()\ndecimal z = 1 / (x - 11)", cabeca);
+        assert_eq!(codigo_de(&composta), "NEO3001");
+        assert_eq!(codigo_de(&normal), "NEO3001");
+    }
+
+    #[test]
+    fn valor_vazio_usado_como_valor_da_neo2006() {
+        let base = "func f() -> vazio\nend\nfunc g() -> vazio\nend\n";
+        let usos = [
+            "display f()",
+            "decimal x = f()",
+            "decimal x = 1\nx = f()",
+            "if f()\nend",
+            "while f()\nend",
+            "decimal x = 1 + f()",
+            "boolean b = f() == g()",
+            "func h(a: decimal) -> decimal\nreturn a\nend\ndecimal x = h(f())",
+            "func h() -> decimal\nreturn f()\nend",
+        ];
+        for uso in usos {
+            let programa = format!("{}{}", base, uso);
+            assert_eq!(codigo_de(&programa), "NEO2006", "programa: {}", uso);
+        }
+    }
+
+    #[test]
+    fn chamada_de_funcao_vazio_como_instrucao_continua_valida() {
+        assert!(analisar("func f() -> vazio\nend\nf()").is_ok());
     }
 
     #[test]
