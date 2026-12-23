@@ -2,7 +2,7 @@
 
 Todas as mudanças importantes do NeoCOBOL serão documentadas neste arquivo.
 
-## [0.6.1.1] - em desenvolvimento
+## [0.6.1.1] - 2026-12-22.
 
 Foco: consistência. Esta versão muda o comportamento de alguns programas e **quebra compatibilidade com a 0.6.1**.
 
