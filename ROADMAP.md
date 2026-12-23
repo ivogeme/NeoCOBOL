@@ -2,7 +2,7 @@
 
 Este roteiro é um plano e pode mudar. Cada versão tem um foco, e as quebras de compatibilidade são registradas no [CHANGELOG.md](CHANGELOG.md).
 
-## 0.6.1.1 (em desenvolvimento)
+## 0.6.1.1 (publicada em 2026-12-22)
 
 Foco: consistência. As mudanças estão no CHANGELOG.
 
