@@ -55,7 +55,7 @@ fn detalhes_mostra_as_etapas() {
     let o = rodar(&["--detalhes", "testes/basico.neo"]);
     assert_eq!(o.status.code(), Some(0));
     let s = saida(&o);
-    assert!(s.contains("NeoCOBOL 0.6.1"));
+    assert!(s.contains("NeoCOBOL 0.6.1.1"));
     assert!(s.contains("Compilando: testes/basico.neo"));
     assert!(s.contains("Lexer: "));
     assert!(s.contains("Parser: AST construída."));
@@ -127,7 +127,7 @@ fn versao_e_ajuda() {
     for arg in ["--versao", "-v"].iter() {
         let o = rodar(&[arg]);
         assert_eq!(o.status.code(), Some(0));
-        assert_eq!(saida(&o), "NeoCOBOL 0.6.1\n");
+        assert_eq!(saida(&o), "NeoCOBOL 0.6.1.1\n");
     }
     let o = rodar(&["--ajuda"]);
     assert_eq!(o.status.code(), Some(0));
